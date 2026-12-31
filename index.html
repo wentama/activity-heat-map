@@ -1,0 +1,311 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Activity Heat Map</title>
+  </head>
+  <body>
+    <header>
+      <button id="toggle" aria-label="Toggle settings">
+        <i data-lucide="sliders-horizontal"></i>
+      </button>
+      <svg
+        class="logo"
+        width="37"
+        height="36"
+        viewBox="0 0 40 36"
+        fill="none"
+        stroke="currentColor"
+        stroke-linejoin="round"
+        stroke-linecap="round"
+        stroke-width="3.5"
+      >
+        <path d="M3 26 14 6l10 20h-8l-2-4" />
+        <path d="M21 10l3-5 13 24H3" />
+      </svg>
+      <h1>Activity Heat Map</h1>
+      <span
+        class="privacy"
+        title="GPS files stay on this device. Basemap tiles are fetched from OpenFreeMap."
+        ><i data-lucide="shield-check"></i>Processed locally</span
+      >
+      <button class="primary" id="export" disabled>
+        <i data-lucide="download"></i>Export PNG
+      </button>
+    </header>
+    <aside>
+      <section>
+        <h2>
+          <i data-lucide="database"></i>Activity data
+          <button id="clearData"><i data-lucide="x"></i>Clear data</button>
+        </h2>
+        <input hidden id="file" type="file" accept=".zip,application/zip" />
+        <button id="upload">
+          <i data-lucide="upload-cloud"></i
+          ><span>Upload ZIP <small>or drag and drop</small></span
+          ><small>GPX files · 40 MiB max</small>
+        </button>
+        <button id="demo"><i data-lucide="play"></i>Load sample data</button>
+        <div role="status" id="summary" hidden></div>
+        <label id="assign" hidden
+          >Unclassified activities<select id="unknown">
+            <option value="">Exclude</option>
+            <option>Running</option>
+            <option>Walking</option>
+            <option>Cycling</option>
+          </select></label
+        >
+      </section>
+      <section id="methods">
+        <label for="method">Heatmap method</label>
+        <select id="method" aria-describedby="methodHint">
+          <option value="tiled">Tiled grid</option>
+          <option value="vector" selected>Vector accumulation</option>
+          <option value="kde">Kernel density (KDE)</option>
+        </select>
+        <small id="methodHint"></small>
+        <small id="methodDetails"></small>
+        <label for="frequency">Frequency mode</label>
+        <select id="frequency" aria-describedby="frequencyHint">
+          <option value="traversal">Traversal frequency</option>
+          <option value="activity" selected>Activity frequency</option>
+        </select>
+        <small id="frequencyHint"></small>
+        <div id="views">
+          <div class="label">Map view</div>
+          <div role="group" aria-label="Map view">
+            <button
+              value="central"
+              title="Fit all filtered routes"
+              aria-pressed="false"
+            >
+              Central
+            </button>
+            <button
+              value="current"
+              title="Restore your last pan and zoom"
+              aria-pressed="false"
+            >
+              Current
+            </button>
+            <button
+              value="frequent"
+              title="Fit the busiest 150-mile cluster"
+              aria-pressed="true"
+            >
+              Most frequent
+            </button>
+          </div>
+          <small id="viewHint" role="status"></small>
+        </div>
+      </section>
+      <section id="filters">
+        <h2>
+          <i data-lucide="list-filter"></i>Filters<button id="reset">
+            <i data-lucide="rotate-ccw"></i>Reset
+          </button>
+        </h2>
+        <div class="label">Activity type</div>
+        <div class="types">
+          <label
+            ><input checked type="checkbox" value="Running" /><svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <circle cx="16" cy="4" r="2" />
+              <path d="m5 9 3-2 5 1 3 4 4-1m-7-3-4 6 6 2 1 5m-7-7-3 4H2" /></svg
+            >Running</label
+          >
+          <label
+            ><input type="checkbox" value="Walking" /><i
+              data-lucide="footprints"
+            ></i
+            >Walking</label
+          >
+          <label
+            ><input type="checkbox" value="Cycling" /><i data-lucide="bike"></i
+            >Cycling</label
+          >
+        </div>
+        <div class="label">Date range <small>UTC</small></div>
+        <div class="pair">
+          <input id="start" type="date" aria-label="Start date" /><span>–</span
+          ><input id="end" type="date" aria-label="End date" />
+        </div>
+        <details>
+          <summary>Time range <small>Optional</small></summary>
+          <div class="pair">
+            <input type="time" id="from" aria-label="Start time" /><span>–</span
+            ><input type="time" id="to" aria-label="End time" />
+          </div>
+          <small
+            >UTC start and end of the date range. Untimed edges are omitted when
+            filtering.</small
+          >
+        </details>
+      </section>
+      <section id="appearance">
+        <h2><i data-lucide="sliders-horizontal"></i>Appearance</h2>
+        <label class="row"
+          >Palette<span class="palette"
+            ><b></b
+            ><select id="palette"></select></span
+        ></label>
+        <label class="row"
+          >Basemap<select id="base">
+            <option value="dark">Dark</option>
+            <option value="light">Light</option>
+            <option value="none">None</option>
+          </select></label
+        >
+        <label class="row"
+          >Map labels<input type="checkbox" id="mapLabels" checked
+        /></label>
+        <label class="slider"
+          >Opacity<output id="alpha"></output
+          ><input type="range" min="0" max="100" value="95" id="opacity"
+        /></label>
+        <label class="slider"
+          ><span id="widthLabel">Route thickness</span
+          ><output id="weight"></output
+          ><input type="range" min="1" max="18" value="3" id="thickness"
+        /></label>
+        <label class="row"
+          >Smoothing<input type="checkbox" id="smooth" checked
+        /></label>
+        <label class="row"
+          >Logarithmic scale<input type="checkbox" id="log" checked
+        /></label>
+        <label class="row"
+          >Distance units<select id="units">
+            <option value="km">Kilometers</option>
+            <option value="mi" selected>Miles</option>
+          </select></label
+        >
+      </section>
+    </aside>
+    <main>
+      <div id="map"></div>
+      <small id="tileWarning" hidden
+        >Basemap unavailable in places. Try None.</small
+      >
+      <div id="source" class="panel"></div>
+      <div class="tools">
+        <button id="clear" hidden aria-label="Clear area">
+          <i data-lucide="x"></i>Clear</button
+        ><button id="draw"><i data-lucide="square-dashed"></i>Draw area</button
+        ><button
+          id="fit"
+          aria-label="Fit filtered activities"
+          title="Fit filtered activities"
+        >
+          <i data-lucide="maximize"></i>
+        </button>
+      </div>
+      <div id="status" role="status" hidden></div>
+      <div class="bottom">
+        <div class="panel totals">
+          <div id="scope">Visible area</div>
+          <div class="stats">
+            <div>
+              <i data-lucide="route"></i>Distance<strong id="distance"></strong>
+            </div>
+            <div>
+              <i data-lucide="clock-3"></i>Duration<strong
+                id="duration"
+              ></strong>
+            </div>
+            <div>
+              <i data-lucide="activity"></i
+              ><span id="countLabel">Activities</span
+              ><strong id="count"></strong>
+            </div>
+          </div>
+          <div
+            id="globalStats"
+            title="All locations for the selected activity types and UTC date and time range"
+          ></div>
+        </div>
+        <div class="panel legend">
+          <span id="legendTitle">Activity frequency</span><b></b>
+          <div><span>Low</span><span>High</span></div>
+        </div>
+      </div>
+    </main>
+    <dialog>
+      <div class="modalHead">
+        <h2>Export preview</h2>
+        <button id="close" aria-label="Close"><i data-lucide="x"></i></button>
+      </div>
+      <div class="preview">
+        <div>
+          <canvas id="preview"></canvas>
+          <p id="notice" role="status"></p>
+        </div>
+        <div id="options">
+          <label class="row"
+            >Image format<select id="format">
+              <option value="landscape">4:3 Landscape</option>
+              <option value="square">1:1 Square</option>
+              <option value="portrait">4:5 Portrait</option>
+            </select></label
+          >
+          <label class="row"
+            >Show title<input type="checkbox" id="showTitle" checked
+          /></label>
+          <input
+            id="title"
+            type="text"
+            aria-label="Title"
+            maxlength="80"
+            value="Activity Heat Map"
+          />
+          <label class="row"
+            >Frequency legend<input type="checkbox" id="showLegend" checked
+          /></label>
+          <label class="row"
+            >Statistics<select id="exportStats">
+              <option value="region">Selected region</option>
+              <option value="global">Global totals</option>
+            </select></label
+          >
+          <label class="row"
+            >Distance<input type="checkbox" id="showDistance" checked
+          /></label>
+          <label class="row"
+            >Duration<input type="checkbox" id="showDuration" checked
+          /></label>
+          <label class="row"
+            >Activity count<input type="checkbox" id="showCount" checked
+          /></label>
+          <label class="row"
+            >Background<select id="background">
+              <option>Black</option>
+              <option>White</option>
+              <option>Transparent</option>
+            </select></label
+          >
+          <label class="row"
+            >Basemap<select id="exportBase">
+              <option value="dark">Dark</option>
+              <option value="light">Light</option>
+              <option value="none">None</option>
+            </select></label
+          >
+          <label class="row"
+            >Map labels<input type="checkbox" id="exportLabels" checked
+          /></label>
+          <button class="primary" id="download">
+            <i data-lucide="download"></i>Download PNG
+          </button>
+        </div>
+      </div>
+    </dialog>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

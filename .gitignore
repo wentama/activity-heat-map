@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.DS_Store
+*.[gG][pP][xX]
+*.[zZ][iI][pP]
+do_not_upload/
+.env
+.env.*
+*.pem
+*.key
