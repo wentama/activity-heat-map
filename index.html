@@ -69,8 +69,8 @@
         <label for="method">Heatmap method</label>
         <select id="method" aria-describedby="methodHint">
           <option value="tiled">Tiled grid</option>
-          <option value="vector" selected>Vector accumulation</option>
-          <option value="kde">Kernel density (KDE)</option>
+          <option value="vector">Vector accumulation</option>
+          <option value="kde" selected>Kernel density (KDE)</option>
         </select>
         <small id="methodHint"></small>
         <small id="methodDetails"></small>
@@ -176,15 +176,15 @@
         /></label>
         <label class="slider"
           >Opacity<output id="alpha"></output
-          ><input type="range" min="0" max="100" value="95" id="opacity"
+          ><input type="range" min="0" max="100" value="100" id="opacity"
         /></label>
         <label class="slider"
-          ><span id="widthLabel">Route thickness</span
+          ><span id="widthLabel">Density spread</span
           ><output id="weight"></output
-          ><input type="range" min="1" max="18" value="3" id="thickness"
+          ><input type="range" min="1" max="18" value="2" id="thickness"
         /></label>
         <label class="row"
-          >Smoothing<input type="checkbox" id="smooth" checked
+          >Smoothing<input type="checkbox" id="smooth"
         /></label>
         <label class="row"
           >Logarithmic scale<input type="checkbox" id="log" checked
@@ -240,7 +240,7 @@
           ></div>
         </div>
         <div class="panel legend">
-          <span id="legendTitle">Activity frequency</span><b></b>
+          <span id="legendTitle">Activity density</span><b></b>
           <div><span>Low</span><span>High</span></div>
         </div>
       </div>

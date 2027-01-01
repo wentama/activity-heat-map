@@ -1,6 +1,6 @@
 # Activity Heat Map
 
-Explore repeated passes along GPX tracks, narrow the area and dates, and download a high-resolution PNG. The app runs entirely in the browser. It opens with 53 fictional Los Angeles metro activities (18 runs, 18 walks and 17 rides). The Westside routes follow fictional loops and out-and-back paths with generated speeds, sampling intervals and start times. All routes and dates are synthetic. **Load sample data** restores the demo. **Clear data** removes the current dataset, clears the selection and filters, and returns to an empty map while keeping appearance preferences. **Reset** under Filters keeps the loaded activities.
+Explore repeated passes along GPX tracks, narrow the area and dates, and download a high-resolution PNG. The app runs entirely in the browser. The default view uses the Ocean palette and Kernel density (KDE) with 100% opacity, a 2 px density spread and smoothing off. It opens with 53 fictional Los Angeles metro activities (18 runs, 18 walks and 17 rides). The Westside routes follow fictional loops and out-and-back paths with generated speeds, sampling intervals and start times. All routes and dates are synthetic. **Load sample data** restores the demo. **Clear data** removes the current dataset, clears the selection and filters, and returns to an empty map while keeping appearance preferences. **Reset** under Filters keeps the loaded activities.
 
 ## Local development
 
@@ -48,8 +48,8 @@ Changing mode updates the map and PNG normalization. Both modes use the same cli
 | Method | What to expect |
 | --- | --- |
 | Tiled grid | Traversal counts in cells about 5 ground meters wide at the reference latitude. Up to 1,536 occupied tiles of 128 × 128 cells. |
-| Vector accumulation (default) | Overlapping GPS strokes brighten through additive blending. Brightness is relative and can saturate after about 51 full overlaps. |
-| Kernel density | Samples projected route length and approximates Gaussian smoothing with three box filters. Thickness controls bandwidth. |
+| Vector accumulation | Overlapping GPS strokes brighten through additive blending. Brightness is relative and can saturate after about 51 full overlaps. |
+| Kernel density (default) | Samples projected route length and approximates Gaussian smoothing with three box filters. Thickness controls bandwidth. |
 
 In traversal mode, Vector accumulation and Kernel density normalize each rendering to its peak. Colors can differ between the screen and high-resolution export. All three use the same clipped statistics.
 

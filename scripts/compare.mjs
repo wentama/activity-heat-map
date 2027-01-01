@@ -40,11 +40,16 @@ try {
       .join('') +
     '</trkseg></trk></gpx>'
   assert.equal(await el('frequency').inputValue(), 'activity')
-  assert.equal(await el('legendTitle').textContent(), 'Activity frequency')
+  assert.equal(await el('legendTitle').textContent(), 'Activity density')
   assert.ok(await el('log').isChecked())
-  assert.ok(await el('smooth').isChecked())
-  assert.equal(await el('palette').inputValue(), 'Inferno')
-  assert.equal(await el('method').inputValue(), 'vector')
+  assert.equal(await el('smooth').isChecked(), false)
+  assert.equal(await el('opacity').inputValue(), '100')
+  assert.equal(await el('thickness').inputValue(), '2')
+  assert.equal(await el('widthLabel').textContent(), 'Density spread')
+  assert.equal(await el('alpha').textContent(), '100%')
+  assert.equal(await el('weight').textContent(), '2 px')
+  assert.equal(await el('palette').inputValue(), 'Ocean')
+  assert.equal(await el('method').inputValue(), 'kde')
   assert.deepEqual(
     await page
       .locator('#method option')

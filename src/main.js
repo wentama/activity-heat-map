@@ -481,6 +481,7 @@ $('clear').onclick = () => {
 $('draw').onclick = view.draw
 $('fit').onclick = () => position('central')
 for (const key in palettes) $('palette').add(new Option(key, key))
+$('palette').value = 'Ocean'
 function controls() {
   for (const b of document.querySelectorAll('.palette b,.legend b'))
     b.style.background =
