@@ -8,3 +8,5 @@ do_not_upload/
 .env.*
 *.pem
 *.key
+
+*.[cC][sS][vV]

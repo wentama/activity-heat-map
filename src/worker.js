@@ -33,9 +33,9 @@ self.onmessage = ({ data: msg }) => {
       filters = msg.filters
       selected = select(data, filters.types, filters.assignment)
       route = grid = viewportKey = full = null
-      // Global totals apply the type and UTC filters before any spatial clipping.
-      full = prepare(selected, null, filters.time)
-      const globalStats = full?.stats
+      // Global totals apply the type and date filters before any spatial clipping.
+      const globalStats = { meters: 0, ms: 0, count: 0, timed: false }
+      full = prepare(selected, null, filters.time, globalStats)
       if (full && filters.area)
         full = prepare(selected, filters.area, filters.time)
       const regions = full && {

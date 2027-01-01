@@ -19,6 +19,7 @@ import {
   X,
 } from 'lucide'
 import { createMap } from './map.js'
+import { setupFormats } from './formats.js'
 import { ingest } from './import.js'
 import { sample } from './sample.js'
 import { dateRange, timeRange } from './filter.js'
@@ -109,14 +110,18 @@ function metrics(s) {
     minutes = Math.floor(seconds / 60) % 60
   return {
     distance:
-      ((s?.meters || 0) / (unit === 'km' ? 1000 : 1609.344)).toFixed(1) +
+      ((s?.meters || 0) / (unit === 'km' ? 1000 : 1609.344)).toFixed(
+        s?.recorded ? 2 : 1,
+      ) +
       ' ' +
       unit,
-    duration: s?.timed
-      ? hours
-        ? hours + 'h ' + minutes + 'm'
-        : minutes + 'm ' + (seconds % 60) + 's'
-      : '—',
+    duration:
+      (s?.estimated ? '≈ ' : '') +
+      (s?.timed
+        ? hours
+          ? hours + 'h ' + minutes + 'm'
+          : minutes + 'm ' + (seconds % 60) + 's'
+        : '—'),
     count: s?.count || 0,
   }
 }
@@ -358,7 +363,7 @@ function clearData() {
   $('draw').disabled = true
   summary('')
   view.map.fitWorld({ animate: false })
-  empty('Upload a ZIP or load sample data to get started.')
+  empty('Upload GPX or ZIP or load sample data to get started.')
 }
 function load(data, name) {
   manual = null
@@ -380,19 +385,38 @@ function demo() {
 }
 async function upload(file) {
   if (!file || loading) return
-  if (!/\.zip$/i.test(file.name))
-    return summary('Choose a single .zip archive.')
+  if (!/\.(gpx|zip)$/i.test(file.name))
+    return summary('Choose one GPX or ZIP file.')
   loading = true
   $('clearData').disabled = true
   $('demo').disabled = $('upload').disabled = $('export').disabled = true
-  summary('Opening ZIP…')
+  summary('Opening file…')
   try {
-    const { activities, summary: s } = await ingest(file, (i, n) =>
-      summary('Reading GPX ' + i + ' of ' + n + '…'),
+    const {
+      activities,
+      summary: s,
+      format,
+      mapped,
+    } = await ingest(
+      file,
+      (i, n) => summary('Reading GPX ' + i + ' of ' + n + '…'),
+      (name, count) =>
+        window.confirm(
+          name +
+            ' contains ' +
+            count +
+            ' tracks without clear activity boundaries. OK imports separate activities. Cancel keeps them as one activity.',
+        ),
     )
     summary(
-      s.imported +
+      format +
+        ' · ' +
+        s.imported +
         ' imported · ' +
+        mapped +
+        ' mapped · ' +
+        (s.imported - mapped) +
+        ' without routes · ' +
         s.ignored +
         ' ignored · ' +
         s.duplicates +
@@ -419,6 +443,7 @@ $('frequency').onchange = $('method').onchange = () => {
   describe()
   render()
 }
+setupFormats()
 $('clearData').onclick = clearData
 $('demo').onclick = demo
 $('upload').onclick = () => $('file').click()
@@ -435,7 +460,7 @@ $('upload').ondrop = (e) => {
   e.preventDefault()
   $('upload').classList.remove('drag')
   if (e.dataTransfer.files.length !== 1)
-    return summary('Choose one ZIP at a time.')
+    return summary('Choose one GPX or ZIP at a time.')
   upload(e.dataTransfer.files[0])
 }
 $('filters').onchange = () => generate()

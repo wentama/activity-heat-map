@@ -36,3 +36,21 @@ test('Los Angeles demo includes all three types and repeated laps', () => {
     }),
   )
 })
+
+test('fictional runs have repeatable timing and varied sampling rates', () => {
+  const runs = sample().filter((a) => a.type === 'Running')
+  const intervals = new Set()
+  assert.equal(runs.length, 18)
+  for (const {
+    segments: [points],
+  } of runs) {
+    assert.ok(points.length > 250)
+    for (let i = 1; i < points.length; i++) {
+      const dt = points[i][2] - points[i - 1][2]
+      assert.ok(dt > 1000 && dt < 4000)
+      intervals.add(dt)
+    }
+  }
+  assert.ok(intervals.size > 100)
+  assert.deepEqual(sample()[0], runs[0])
+})

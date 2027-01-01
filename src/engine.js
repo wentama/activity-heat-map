@@ -1,3 +1,5 @@
+import { distance } from './distance.js'
+export { distance }
 import proj4 from 'proj4'
 const projection = proj4('EPSG:4326', 'EPSG:3857')
 export const project = (p) => projection.forward([p[0], p[1]])
@@ -24,16 +26,6 @@ export function clip(a, b, area, time) {
   }
   return [lo, hi]
 }
-export function distance(a, b) {
-  const r = Math.PI / 180
-  const h =
-    Math.sin(((b[1] - a[1]) * r) / 2) ** 2 +
-    Math.cos(a[1] * r) *
-      Math.cos(b[1] * r) *
-      Math.sin(((b[0] - a[0]) * r) / 2) ** 2
-  return 12742000 * Math.asin(Math.sqrt(Math.min(1, h)))
-}
-
 // DDA traversal. At a corner advance both axes, skipping zero-length side contacts.
 export function traverse(x, y, u, v, visit) {
   let i = Math.floor(x),
@@ -53,7 +45,11 @@ export function traverse(x, y, u, v, visit) {
     visit(i, j)
   }
 }
-export function prepare(data, bbox, time) {
+// A summary-only activity is selected by its start. Never invent point times.
+function inRange(start, time) {
+  return !time || (start != null && start >= time[0] && start <= time[1])
+}
+export function prepare(data, bbox, time, totals) {
   const area = bbox && [
     [bbox[0], bbox[2]],
     [bbox[1], bbox[3]],
@@ -74,6 +70,13 @@ export function prepare(data, bbox, time) {
   const activityStarts = []
   let n = 0
   for (const a of data) {
+    const timedPoints = a.segments.some((s) => s.some((p) => p[2] != null))
+    if (!timedPoints && !inRange(a.start, time)) continue
+    const edgeTime = timedPoints ? time : null
+    const beforeMeters = stats.meters,
+      beforeMs = stats.ms
+    let measured = false,
+      totalLength = 0
     const before = n
     let west = 180,
       east = -180,
@@ -84,7 +87,8 @@ export function prepare(data, bbox, time) {
       for (let i = 1; i < points.length; i++) {
         const p = points[i - 1],
           q = points[i]
-        const span = clip(p, q, area, time)
+        if (!timedPoints && a.ms != null && area) totalLength += distance(p, q)
+        const span = clip(p, q, area, edgeTime)
         if (!span) {
           connected = false
           continue
@@ -96,7 +100,7 @@ export function prepare(data, bbox, time) {
         stats.meters += distance(start, end)
         if (p[2] != null && q[2] != null && q[2] >= p[2]) {
           stats.ms += (q[2] - p[2]) * (hi - lo)
-          stats.timed = true
+          measured = stats.timed = true
         }
         edges[n++] = connected && lo === 0 ? 1 : 0
         for (const point of [start, end]) {
@@ -115,7 +119,26 @@ export function prepare(data, bbox, time) {
         connected = hi === 1
       }
     }
+    const meters = stats.meters - beforeMeters
+    if (totals && (n > before || a.noRoute)) {
+      // For a time-clipped GPS track only credit its selected portion.
+      const recorded = !edgeTime
+      totals.count++
+      totals.meters += recorded ? (a.meters ?? meters) : meters
+      totals.ms += recorded
+        ? (a.ms ?? stats.ms - beforeMs)
+        : stats.ms - beforeMs
+      if (measured || (recorded && a.ms != null)) totals.timed = true
+      if (recorded && a.meters != null) totals.recorded = true
+    }
     if (n > before) {
+      if (!timedPoints && a.ms != null) {
+        const fraction =
+          area && totalLength > 0 ? Math.min(1, meters / totalLength) : 1
+        stats.ms += a.ms * fraction
+        stats.timed = true
+        if (fraction < 0.999999) stats.estimated = true
+      }
       stats.count++
       activityStarts.push(before)
       activityBounds.push([

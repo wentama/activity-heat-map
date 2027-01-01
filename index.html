@@ -40,11 +40,19 @@
           <i data-lucide="database"></i>Activity data
           <button id="clearData"><i data-lucide="x"></i>Clear data</button>
         </h2>
-        <input hidden id="file" type="file" accept=".zip,application/zip" />
+        <input
+          hidden
+          id="file"
+          type="file"
+          accept=".gpx,.zip,application/gpx+xml,application/zip"
+        />
         <button id="upload">
           <i data-lucide="upload-cloud"></i
-          ><span>Upload ZIP <small>or drag and drop</small></span
-          ><small>GPX files · 40 MiB max</small>
+          ><span>Upload GPX or ZIP <small>or drag and drop</small></span
+          ><small>GPX up to 8 MiB · ZIP up to 40 MiB</small>
+        </button>
+        <button id="formatsLink" aria-haspopup="dialog">
+          Supported formats
         </button>
         <button id="demo"><i data-lucide="play"></i>Load sample data</button>
         <div role="status" id="summary" hidden></div>
@@ -132,7 +140,7 @@
             >Cycling</label
           >
         </div>
-        <div class="label">Date range <small>UTC</small></div>
+        <div class="label">Date range <small>UTC / local</small></div>
         <div class="pair">
           <input id="start" type="date" aria-label="Start date" /><span>–</span
           ><input id="end" type="date" aria-label="End date" />
@@ -144,8 +152,8 @@
             ><input type="time" id="to" aria-label="End time" />
           </div>
           <small
-            >UTC start and end of the date range. Untimed edges are omitted when
-            filtering.</small
+            >GPS times use UTC. Routes without point times use the activity
+            start. Local times without offsets stay as written.</small
           >
         </details>
       </section>
@@ -228,7 +236,7 @@
           </div>
           <div
             id="globalStats"
-            title="All locations for the selected activity types and UTC date and time range"
+            title="All locations for the selected activity types and date range, including recorded totals when available"
           ></div>
         </div>
         <div class="panel legend">
@@ -305,6 +313,38 @@
           </button>
         </div>
       </div>
+    </dialog>
+    <dialog id="formats" aria-labelledby="formatsTitle">
+      <div class="modalHead">
+        <h2 id="formatsTitle">Supported formats</h2>
+        <form method="dialog">
+          <button aria-label="Close formats"><i data-lucide="x"></i></button>
+        </form>
+      </div>
+      <p>
+        Choose one GPX or ZIP file. The app reads it locally and detects the
+        format. Download a fictional example to try each option.
+      </p>
+      <div id="examples"></div>
+      <h3>Matching an activity CSV</h3>
+      <p>
+        Include the CSV in the ZIP. Match <code>activity_id</code> to the
+        track’s <code>&lt;src&gt;</code> or a single GPX filename without its
+        extension. Include <code>distance_meters</code>,
+        <code>start_datetime</code> and <code>sport_type</code>. Optional fields
+        include <code>moving_time_seconds</code>,
+        <code>elapsed_time_seconds</code> and <code>has_route</code>.
+      </p>
+      <p>
+        Global totals include recorded distances and activities without routes.
+        Regional distance follows the GPS path. An ≈ marks time estimated from
+        the fraction of a route in view.
+      </p>
+      <small
+        >UTF-8 · 8 MiB per GPX or CSV · 40 MiB per ZIP · 96 MiB expanded · 5,000
+        entries · 500,000 points. Nested folders are supported. Encrypted and
+        nested archives are excluded.</small
+      >
     </dialog>
     <script type="module" src="/src/main.js"></script>
   </body>

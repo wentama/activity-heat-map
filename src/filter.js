@@ -1,13 +1,18 @@
 export function dateRange(data) {
   let min = Infinity,
     max = -Infinity
-  for (const a of data)
+  for (const a of data) {
+    if (a.start != null) {
+      min = Math.min(min, a.start)
+      max = Math.max(max, a.start)
+    }
     for (const s of a.segments)
       for (const [, , t] of s)
         if (t != null) {
           min = Math.min(min, t)
           max = Math.max(max, t)
         }
+  }
   return [min, max].map((t) =>
     Number.isFinite(t) ? new Date(t).toISOString().slice(0, 10) : '',
   )

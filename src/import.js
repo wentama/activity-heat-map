@@ -1,3 +1,6 @@
+import { parseCSV } from './activity-csv.js'
+import { readGPX, normalize, timestamp } from './gpx.js'
+export { parseGPX, types, normalize, timestamp } from './gpx.js'
 import JSZip from 'jszip'
 
 const MiB = 1024 ** 2
@@ -8,63 +11,6 @@ export const limits = {
   entries: 5000,
   points: 500000,
 }
-export const types = ['Running', 'Walking', 'Cycling']
-export function normalize(value = '') {
-  const key = value.toLowerCase().replace(/[^a-z]/g, '')
-  if (/^(trail|road|virtual)?(run|running|jog|jogging)$/.test(key))
-    return types[0]
-  if (/^(walk|walking|hiking|hike|nordicwalking)$/.test(key)) return types[1]
-  if (
-    /^(road|mountain|gravel|virtual|e)?(ride|cycling|bike|biking|bicycling|bicycle|mtb)$/.test(
-      key,
-    )
-  )
-    return types[2]
-  return 'Unknown'
-}
-export function timestamp(s) {
-  if (!s || !/^\d{4}-\d\d-\d\dT\d\d:\d\d/i.test(s)) return null
-  const ms = Date.parse(/(Z|[+-]\d\d:?\d\d)$/i.test(s) ? s : s + 'Z')
-  return Number.isFinite(ms) ? ms : null
-}
-export function parseGPX(xml) {
-  if (/<!DOCTYPE/i.test(xml)) return null
-  const doc = new DOMParser().parseFromString(xml, 'application/xml')
-  if (
-    doc.documentElement.localName !== 'gpx' ||
-    doc.querySelector('parsererror')
-  )
-    return null
-  const all = (el, name) => Array.from(el.getElementsByTagNameNS('*', name))
-  const segments = []
-  for (const seg of all(doc, 'trkseg')) {
-    let points = []
-    const flush = () => {
-      if (points.length > 1) segments.push(points)
-      points = []
-    }
-    for (const p of all(seg, 'trkpt')) {
-      const x = p.getAttribute('lon')?.trim(),
-        y = p.getAttribute('lat')?.trim()
-      if (!x || !y || !(Math.abs(x) <= 180 && Math.abs(y) <= 85.05112878)) {
-        flush()
-        continue
-      }
-      points.push([+x, +y, timestamp(all(p, 'time')[0]?.textContent.trim())])
-    }
-    flush()
-  }
-  if (!segments.length) return null
-  const metadata = ['type', 'activityType', 'sport'].flatMap((k) =>
-    all(doc, k).map((el) => el.textContent.trim()),
-  )
-  return {
-    segments,
-    metadata,
-    type: metadata.map(normalize).find((t) => t !== 'Unknown') || 'Unknown',
-  }
-}
-
 // Bound actual decompressed bytes even if the directory understates the size.
 function unpack(entry, budget) {
   return new Promise((resolve, reject) => {
@@ -106,7 +52,7 @@ const crcTable = Uint32Array.from({ length: 256 }, (_, i) => {
   for (let n = 0; n < 8; n++) i = (i >>> 1) ^ (i & 1 ? 0xedb88320 : 0)
   return i
 })
-export async function ingest(file, progress = () => {}) {
+async function archive(file) {
   if (file.size > limits.zip) throw Error('ZIP exceeds 40 MiB.')
   const buffer = await file.arrayBuffer()
   // Check the central directory count before JSZip allocates entry objects.
@@ -134,51 +80,133 @@ export async function ingest(file, progress = () => {}) {
   const entries = Object.values(zip.files)
   if (entries.length > limits.entries)
     throw Error('Too many ZIP entries (5,000 maximum).')
-  // Finder stores AppleDouble metadata alongside tracks with the same extension.
-  const files = entries.filter(({ dir, name }) => {
-    if (dir || !/\.gpx$/i.test(name)) return false
-    const parts = name.split(/[\\/]/)
-    return !parts.includes('__MACOSX') && !parts.at(-1).startsWith('._')
-  })
+  return entries.filter((e) => !e.dir)
+}
+export async function ingest(file, progress = () => {}, choose) {
+  const direct = /\.gpx$/i.test(file.name)
+  if (direct && file.size > limits.file) throw Error('GPX exceeds 8 MiB.')
+  const entries = direct ? [file] : await archive(file)
+  const candidates = entries.filter(
+    ({ name }) =>
+      !name.split(/[\\/]/).some((p) => p === '__MACOSX' || p.startsWith('._')),
+  )
+  const files = candidates.filter((f) => /\.gpx$/i.test(f.name))
   const summary = {
     imported: 0,
-    ignored: entries.filter((e) => !e.dir).length - files.length,
+    ignored: entries.length - files.length,
     duplicates: 0,
     invalid: 0,
   }
-  const activities = [],
-    seen = new Set(),
-    budget = { left: limits.total }
-  let count = 0
-  for (const [i, f] of files.entries()) {
-    progress(i + 1, files.length)
+  const budget = { left: limits.total }
+  async function read(f) {
+    if (direct)
+      return new TextDecoder('utf-8', { fatal: true }).decode(
+        await file.arrayBuffer(),
+      )
     if (f._data.uncompressedSize > limits.file) {
-      summary.invalid++
       summary.oversized = (summary.oversized || 0) + 1
-      continue
+      throw Error('Oversized')
     }
-    let a
-    try {
-      a = parseGPX(await unpack(f, budget))
-    } catch {
-      a = null
-    }
+    return unpack(f, budget)
+  }
+  function invalid() {
     if (budget.left < 0) throw Error('Expanded GPX data exceeds 96 MiB.')
-    if (!a) {
-      summary.invalid++
+    summary.invalid++
+  }
+  let csvCount = 0
+  const csv = new Map(),
+    tables = []
+  for (const f of candidates.filter((f) => /\.csv$/i.test(f.name))) {
+    if (!files.length) break
+    let rows
+    try {
+      rows = parseCSV(await read(f))
+    } catch {
+      summary.ignored--
+      invalid()
       continue
     }
-    const key = JSON.stringify(a.segments)
+    if (!rows?.length) continue
+    csvCount += rows.length
+    if (csvCount > 50000) throw Error('Too many CSV records.')
+    for (const row of rows) {
+      if (csv.has(row.id)) {
+        summary.duplicates++
+        continue
+      }
+      csv.set(row.id, row)
+    }
+    tables.push(rows.filter((row) => csv.get(row.id) === row))
+  }
+  const activities = [],
+    seen = new Set()
+  let count = 0,
+    combined = false,
+    matched = 0
+  function add(a) {
+    if (!a.segments.length && !a.noRoute) {
+      summary.invalid++
+      return
+    }
+    const key = a.id ? 'id:' + a.id : JSON.stringify([a.start, a.segments])
     if (seen.has(key)) {
       summary.duplicates++
-      continue
+      return
     }
     seen.add(key)
     count += a.segments.reduce((n, s) => n + s.length, 0)
     if (count > limits.points)
       throw Error('Too many GPS points (500,000 maximum).')
+    if (activities.length >= 50000) throw Error('Too many activities.')
     activities.push(a)
   }
+  for (const [i, f] of files.entries()) {
+    progress(i + 1, files.length)
+    let xml
+    try {
+      xml = await read(f)
+    } catch {
+      invalid()
+      continue
+    }
+    let tracks
+    try {
+      tracks = readGPX(xml, csv, f.name, choose)
+    } catch {
+      invalid()
+      continue
+    }
+    if (!tracks.length) invalid()
+    if (tracks.length > 1) combined = true
+    for (const a of tracks) add(a)
+  }
+  // A compatible spreadsheet must actually match GPX tracks in this archive.
+  const matchedTables = tables.filter((rows) =>
+    rows.some((r) => seen.has('id:' + r.id)),
+  )
+  for (const rows of matchedTables) {
+    summary.ignored--
+    matched++
+    for (const r of rows)
+      if (r.noRoute && !seen.has('id:' + r.id))
+        add({
+          id: r.id,
+          segments: [],
+          noRoute: true,
+          type: normalize(r.sport),
+          start: timestamp(r.date),
+          meters: r.meters,
+          ms: r.ms,
+        })
+  }
   summary.imported = activities.length
-  return { activities, summary }
+  const format = matched
+    ? 'GPX + CSV'
+    : (direct ? '' : 'ZIP · ') + (combined ? 'Combined GPX' : 'Standard GPX')
+  return {
+    activities,
+    summary,
+    format,
+    mapped: activities.filter((a) => a.segments.length).length,
+  }
 }

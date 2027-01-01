@@ -234,10 +234,45 @@ try {
   await el('reset').click()
   await ready()
   assert.equal(await el('count').innerText(), '2')
+  // Download and re-import every supported example without external requests.
+  for (const [i, count] of [1, 2, 2, 4, 2].entries()) {
+    await el('formatsLink').click()
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.locator('#examples button').nth(i).click(),
+    ])
+    await page.getByRole('button', { name: 'Close formats' }).click()
+    const name = download.suggestedFilename()
+    const { readFile } = await import('node:fs/promises')
+    await el('file').setInputFiles({
+      name,
+      mimeType: 'application/octet-stream',
+      buffer: await readFile(await download.path()),
+    })
+    await page.waitForFunction(
+      (name) => document.querySelector('#source').textContent === name,
+      name,
+    )
+    await ready()
+    assert.equal(await el('count').innerText(), String(count))
+  }
+  assert.match(
+    await el('summary').innerText(),
+    /GPX \+ CSV.*3 imported.*2 mapped.*1 without routes/,
+  )
+  assert.match(
+    await el('globalStats').innerText(),
+    /6.52 mi .*52m 30s .*3 activities/,
+  )
+  await el('export').click()
+  await page.waitForSelector('dialog[open] #download:enabled')
+  await el('exportStats').selectOption('global')
+  await page.waitForSelector('#download:enabled')
+  await el('close').click()
   assert.deepEqual(errors, [])
   assert.deepEqual(requests, [])
   console.log(
-    'Both frequency modes, three renderers, multi-city views, global totals, rectangle precedence and PNG checks passed offline.',
+    'All five formats, both frequency modes, three renderers, multi-city views, global totals, rectangle precedence and PNG checks passed offline.',
   )
 } finally {
   await browser.close()
